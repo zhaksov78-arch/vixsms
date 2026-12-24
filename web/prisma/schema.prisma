@@ -5,6 +5,8 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  // Neon (Vercel Storage) gives a pooled DATABASE_URL and a direct one; schema changes must use the direct one.
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 enum InvitationStatus {
