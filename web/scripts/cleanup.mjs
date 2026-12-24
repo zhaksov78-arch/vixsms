@@ -9,6 +9,7 @@ const due = await db.invitation.findMany({ where: { expiresAt: { lt: now }, piiE
 for (const { id } of due) {
   await db.$transaction([
     db.rsvp.updateMany({ where: { invitationId: id }, data: { name: "—", phone: null, wish: null, deviceKey: null } }),
+    db.guest.updateMany({ where: { invitationId: id }, data: { name: "—" } }),
     db.invitation.update({ where: { id }, data: { piiErasedAt: now, status: "archived" } }),
   ]);
 }

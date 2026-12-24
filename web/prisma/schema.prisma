@@ -84,6 +84,7 @@ model Invitation {
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
   rsvps         Rsvp[]
+  guests        Guest[]
 }
 
 model Rsvp {
@@ -98,6 +99,8 @@ model Rsvp {
   source       RsvpSource @default(link)
   consentAt    DateTime?
   deviceKey    String?
+  guestId      String?    @unique
+  guest        Guest?     @relation(fields: [guestId], references: [id], onDelete: SetNull)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
@@ -126,4 +129,18 @@ model File {
   mime       String
   size       Int
   createdAt  DateTime @default(now())
+}
+
+// A named guest with a personal link (/{slug}?g={token}).
+model Guest {
+  id           String     @id @default(uuid())
+  invitationId String
+  invitation   Invitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  name         String
+  token        String     @unique
+  openedAt     DateTime?
+  rsvp         Rsvp?
+  createdAt    DateTime   @default(now())
+
+  @@index([invitationId])
 }

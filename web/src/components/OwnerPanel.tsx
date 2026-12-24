@@ -12,7 +12,12 @@ type Row = {
   source: "link" | "qr" | "manual";
   createdAt: string;
 };
-type Data = { summary: { comingPeople: number; comingAnswers: number; notComing: number }; rows: Row[]; piiErased: boolean };
+type Guest = { id: string; name: string; token: string; openedAt: string | null; rsvp: { attending: boolean; guestsCount: number } | null };
+type Data = { summary: { comingPeople: number; comingAnswers: number; notComing: number }; rows: Row[]; guests: Guest[]; piiErased: boolean };
+type GStatus = "new" | "opened" | "yes" | "no";
+const G_LABEL: Record<GStatus, string> = { new: "Ашпады", opened: "Ашты, жауап жоқ", yes: "Келеді", no: "Келмейді" };
+const G_BADGE: Record<GStatus, string> = { new: "", opened: "preview", yes: "published", no: "refunded" };
+const gStatus = (g: Guest): GStatus => (g.rsvp ? (g.rsvp.attending ? "yes" : "no") : g.openedAt ? "opened" : "new");
 
 const SRC = { link: "Сілтеме", qr: "QR", manual: "Қолмен" } as const;
 
@@ -63,6 +68,33 @@ export default function OwnerPanel({ token, title, when, link, reminder }: { tok
     }
   }
 
+  const [gFilter, setGFilter] = useState<"all" | "waiting">("all");
+  const [gText, setGText] = useState("");
+  const [gMsg, setGMsg] = useState("");
+  const guests = data?.guests ?? [];
+  const gCount = (k: GStatus) => guests.filter((g) => gStatus(g) === k).length;
+  const shownGuests = gFilter === "waiting" ? guests.filter((g) => !g.rsvp) : guests;
+  const guestLink = (g: Guest) => `${link}?g=${g.token}`;
+  const guestWa = (g: Guest) =>
+    `https://wa.me/?text=${encodeURIComponent(`Құрметті ${g.name}! Сізді тойымызға шақырамыз. Шақыру және жауап беру: ${guestLink(g)}`)}`;
+
+  async function addGuests(e: React.FormEvent) {
+    e.preventDefault();
+    const r = await fetch(`${base}/guests`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: gText }) });
+    if (r.ok) {
+      const { added } = await r.json();
+      setGMsg(added ? `${added} қонақ қосылды` : "Жаңа есім табылмады (бұрын қосылған немесе бос жол)");
+      setGText("");
+      load();
+    }
+  }
+
+  async function removeGuest(id: string) {
+    if (!confirm("Қонақты және оның жеке сілтемесін өшіру керек пе?")) return;
+    await fetch(`${base}/guests/${id}`, { method: "DELETE" });
+    load();
+  }
+
   async function remove(id: string) {
     if (!confirm("Өшіру керек пе?")) return;
     await fetch(`${base}/rsvp/${id}`, { method: "DELETE" });
@@ -105,6 +137,44 @@ export default function OwnerPanel({ token, title, when, link, reminder }: { tok
         <button className="btn ghost" onClick={() => copy(link, "link")}>{copied === "link" ? "Көшірілді ✓" : "Шақыру сілтемесі"}</button>
         <button className="btn ghost" onClick={() => copy(reminder, "rem")}>{copied === "rem" ? "Көшірілді ✓" : "Еске салу мәтіні"}</button>
         <a className="btn ghost" href={`https://wa.me/?text=${encodeURIComponent(reminder)}`} target="_blank" rel="noopener">WhatsApp-қа жіберу</a>
+      </section>
+
+      <section className="card guests">
+        <h2>Жеке шақырулар</h2>
+        <p className="muted">Әр қонаққа өз атымен сілтеме жіберіңіз: шақыру «Құрметті …!» деп басталады, ал сіз кім ашқанын және кім жауап бермегенін көресіз.</p>
+        <form onSubmit={addGuests} className="stack">
+          <label>Қонақтардың есімдері (әр жолға бір есім)
+            <textarea value={gText} onChange={(e) => setGText(e.target.value)} rows={4} placeholder={"Бақыт апа\nСерік аға мен Гүлнар жеңгей\nЕрлан"} maxLength={40000} />
+          </label>
+          <div className="row"><button className="btn" disabled={!gText.trim()}>Тізімге қосу</button>{gMsg && <span className="muted" role="status">{gMsg}</span>}</div>
+        </form>
+        {guests.length > 0 && (
+          <>
+            <p className="guest-sum">
+              Барлығы <b>{guests.length}</b> · ашқандар <b>{guests.length - gCount("new")}</b> · келеді <b>{gCount("yes")}</b> · келмейді <b>{gCount("no")}</b> · жауап бермегендер <b>{gCount("new") + gCount("opened")}</b>
+            </p>
+            <div className="filters">
+              <button className={`pill ${gFilter === "all" ? "on" : ""}`} aria-pressed={gFilter === "all"} onClick={() => setGFilter("all")}>Барлығы</button>
+              <button className={`pill ${gFilter === "waiting" ? "on" : ""}`} aria-pressed={gFilter === "waiting"} onClick={() => setGFilter("waiting")}>Жауап бермегендер</button>
+            </div>
+            <ul className="guest-list">
+              {shownGuests.map((g) => {
+                const st = gStatus(g);
+                return (
+                  <li key={g.id}>
+                    <span className="guest-name">{g.name}</span>
+                    <span className={`badge ${G_BADGE[st]}`}>{G_LABEL[st]}{st === "yes" && g.rsvp ? ` · ${g.rsvp.guestsCount}` : ""}</span>
+                    <span className="guest-actions">
+                      <a className="btn ghost" href={guestWa(g)} target="_blank" rel="noopener">WhatsApp</a>
+                      <button className="btn ghost" onClick={() => copy(guestLink(g), g.id)}>{copied === g.id ? "Көшірілді ✓" : "Сілтеме"}</button>
+                      <button className="link danger" onClick={() => removeGuest(g.id)} aria-label={`${g.name}: өшіру`}>Өшіру</button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
       </section>
 
       <section className="card">

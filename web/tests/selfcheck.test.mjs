@@ -26,3 +26,16 @@ test("TOTP matches the RFC 6238 test vector and rejects wrong codes", () => {
   assert.ok(!verifyTotp(secret, "000000", 59_000));
   assert.ok(!verifyTotp(secret, "12ab56"));
 });
+
+import { guestStatus, parseGuestNames, isGuestToken, guestToken } from "../src/lib/guests.ts";
+
+test("guest list parsing and status", () => {
+  assert.deepEqual(parseGuestNames("  Бақыт апа \n\nСерік  аға\nбақыт апа\nx\nЕрлан"), ["Бақыт апа", "Серік аға", "Ерлан"]);
+  assert.equal(guestStatus({ openedAt: null, rsvp: null }), "new");
+  assert.equal(guestStatus({ openedAt: new Date(), rsvp: null }), "opened");
+  assert.equal(guestStatus({ openedAt: null, rsvp: { attending: false } }), "no");
+  assert.equal(guestStatus({ openedAt: new Date(), rsvp: { attending: true } }), "yes");
+  const t = guestToken();
+  assert.ok(isGuestToken(t), t);
+  assert.ok(!isGuestToken("short") && !isGuestToken("../../etc/x"));
+});

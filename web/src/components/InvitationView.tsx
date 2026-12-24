@@ -27,6 +27,7 @@ export type InvitationData = {
 };
 
 type Props = {
+  guest?: { name: string; token: string } | null;
   inv: InvitationData;
   template: Template;
   mode: "live" | "preview" | "over";
@@ -34,7 +35,7 @@ type Props = {
   source: "link" | "qr";
 };
 
-export default function InvitationView({ inv, template, mode, rsvpOpen, source }: Props) {
+export default function InvitationView({ inv, template, mode, rsvpOpen, source, guest }: Props) {
   const langs = (inv.languages.length ? inv.languages : ["kk"]) as Lang[];
   const [lang, setLang] = useState<Lang>(langs[0]);
   const [elder, setElder] = useState(false);
@@ -45,6 +46,11 @@ export default function InvitationView({ inv, template, mode, rsvpOpen, source }
       if (localStorage.getItem("elder") === "1") setElder(true);
     } catch {}
   }, []);
+  useEffect(() => {
+    // Counted here, not on the server, so link-preview bots that don't run JavaScript aren't "opens".
+    if (guest && mode === "live")
+      fetch(`/api/i/${encodeURIComponent(inv.slug)}/open`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ g: guest.token }) }).catch(() => {});
+  }, [guest, mode, inv.slug]);
   const toggleElder = () => {
     setElder((e) => {
       try {
@@ -102,6 +108,7 @@ export default function InvitationView({ inv, template, mode, rsvpOpen, source }
           <section className="card"><p className="big">{t.over}</p></section>
         ) : (
           <>
+            {guest && <p className="greeting">{lang === "kk" ? `Құрметті ${guest.name}!` : `${guest.name}, вы приглашены!`}</p>}
             {message && <section className="card message"><p>{message}</p></section>}
 
             <section className="card facts">
@@ -138,7 +145,7 @@ export default function InvitationView({ inv, template, mode, rsvpOpen, source }
               </section>
             )}
 
-            <Rsvp slug={inv.slug} t={t} lang={lang} mode={mode} open={rsvpOpen} source={source} />
+            <Rsvp slug={inv.slug} t={t} lang={lang} mode={mode} open={rsvpOpen} source={source} guest={guest ?? null} />
 
             {hosts && <section className="card hosts"><p>{hosts}</p></section>}
 
@@ -198,8 +205,9 @@ function Countdown({ to, t }: { to: Date; t: (typeof T)[Lang] }) {
 
 type Saved = { id: string; name: string; attending: boolean; guestsCount: number };
 
-function Rsvp({ slug, t, lang, mode, open, source }: { slug: string; t: (typeof T)[Lang]; lang: Lang; mode: string; open: boolean; source: string }) {
-  const storeKey = `rsvp:${slug}`;
+function Rsvp({ slug, t, lang, mode, open, source, guest }: { slug: string; t: (typeof T)[Lang]; lang: Lang; mode: string; open: boolean; source: string; guest: { name: string; token: string } | null }) {
+  // Per guest link, so two relatives answering from one phone don't overwrite each other.
+  const storeKey = `rsvp:${slug}${guest ? `:${guest.token}` : ""}`;
   const [attending, setAttending] = useState<boolean | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [editing, setEditing] = useState(true);
@@ -253,6 +261,7 @@ function Rsvp({ slug, t, lang, mode, open, source }: { slug: string; t: (typeof 
           website: f.get("website") || "",
           deviceKey,
           source,
+          g: guest?.token,
         }),
       });
       if (!res.ok) throw new Error(String(res.status));
@@ -277,7 +286,7 @@ function Rsvp({ slug, t, lang, mode, open, source }: { slug: string; t: (typeof 
       </div>
       {attending !== null && (
         <form onSubmit={submit}>
-          <label>{t.name}<input name="name" required minLength={2} maxLength={80} defaultValue={saved?.name} autoComplete="name" /></label>
+          <label>{t.name}<input name="name" required minLength={2} maxLength={80} defaultValue={saved?.name ?? guest?.name} autoComplete="name" /></label>
           {attending && (
             <label>{t.guests}<input name="guestsCount" type="number" min={1} max={10} defaultValue={saved?.guestsCount ?? 1} inputMode="numeric" /></label>
           )}

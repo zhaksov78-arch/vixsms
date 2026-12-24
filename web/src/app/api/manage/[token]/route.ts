@@ -11,5 +11,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
     orderBy: { createdAt: "desc" },
     select: { id: true, name: true, attending: true, guestsCount: true, phone: true, wish: true, source: true, createdAt: true },
   });
-  return Response.json({ summary: await summary(inv.id), rows, piiErased: !!inv.piiErasedAt });
+  const guests = await db.guest.findMany({
+    where: { invitationId: inv.id },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true, token: true, openedAt: true, rsvp: { select: { attending: true, guestsCount: true } } },
+  });
+  return Response.json({ summary: await summary(inv.id), rows, guests, piiErased: !!inv.piiErasedAt });
 }

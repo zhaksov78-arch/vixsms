@@ -6,8 +6,9 @@ import { rsvpIsOpen, toView } from "@/lib/invitations";
 import { EVENT_LABEL, formatDate } from "@/lib/i18n";
 import { PUBLIC_URL } from "@/lib/brand";
 import InvitationView from "@/components/InvitationView";
+import { isGuestToken } from "@/lib/guests";
 
-type P = { params: Promise<{ slug: string }>; searchParams: Promise<{ s?: string }> };
+type P = { params: Promise<{ slug: string }>; searchParams: Promise<{ s?: string; g?: string }> };
 
 async function load(slug: string) {
   const inv = await db.invitation.findUnique({ where: { slug } });
@@ -31,9 +32,10 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 
 export default async function Page({ params, searchParams }: P) {
   const { slug } = await params;
-  const { s } = await searchParams;
+  const { s, g } = await searchParams;
   const inv = await load(slug);
   if (!inv) notFound();
+  const guest = isGuestToken(g) ? await db.guest.findFirst({ where: { token: g, invitationId: inv.id }, select: { name: true, token: true } }) : null;
   const over = inv.status === "archived" || inv.expiresAt < new Date();
   return (
     <InvitationView
@@ -42,6 +44,7 @@ export default async function Page({ params, searchParams }: P) {
       mode={over ? "over" : "live"}
       rsvpOpen={rsvpIsOpen(inv)}
       source={s === "qr" ? "qr" : "link"}
+      guest={guest && guest.name !== "—" ? guest : null}
     />
   );
 }

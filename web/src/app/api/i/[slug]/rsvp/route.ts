@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { rsvpIsOpen } from "@/lib/invitations";
+import { isGuestToken } from "@/lib/guests";
 
 const Body = z.object({
   name: z.string().trim().min(2).max(80),
@@ -12,6 +13,7 @@ const Body = z.object({
   website: z.string().max(0).optional(), // honeypot must stay empty
   deviceKey: z.string().uuid(),
   source: z.enum(["link", "qr"]).default("link"),
+  g: z.string().optional(), // personal guest link token
 });
 
 // Simple in-memory rate limit: 10 requests / minute / IP / invitation.
@@ -46,10 +48,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     wish: b.wish ?? null,
     consentAt: new Date(),
   };
-  const row = await db.rsvp.upsert({
-    where: { invitationId_deviceKey: { invitationId: inv.id, deviceKey: b.deviceKey } },
-    create: { ...data, invitationId: inv.id, deviceKey: b.deviceKey, source: b.source },
-    update: data,
-  });
+  // A personal link has one answer per guest, whichever phone they answer from.
+  const guest = isGuestToken(b.g)
+    ? await db.guest.findFirst({ where: { token: b.g, invitationId: inv.id }, include: { rsvp: true } })
+    : null;
+  const row = guest
+    ? guest.rsvp
+      ? await db.rsvp.update({ where: { id: guest.rsvp.id }, data })
+      : await db.rsvp.create({ data: { ...data, invitationId: inv.id, guestId: guest.id, source: b.source } })
+    : await db.rsvp.upsert({
+        where: { invitationId_deviceKey: { invitationId: inv.id, deviceKey: b.deviceKey } },
+        create: { ...data, invitationId: inv.id, deviceKey: b.deviceKey, source: b.source },
+        update: data,
+      });
   return Response.json({ id: row.id, name: row.name, attending: row.attending, guestsCount: row.guestsCount });
 }

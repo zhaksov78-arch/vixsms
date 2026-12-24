@@ -8,10 +8,10 @@ const tok = () => randomBytes(24).toString("base64url");
 await db.promoCode.upsert({
   where: { code: "LAUNCH30" },
   update: {},
-  create: { code: "LAUNCH30", kind: "discount", fixedPrice: 5900, maxUses: 30, validUntil: new Date("2026-12-31T18:59:00Z") },
+  create: { code: "LAUNCH30", kind: "discount", fixedPrice: 5900, maxUses: 30, validUntil: new Date("2027-03-31T18:59:00Z") },
 });
 
-const eventAt = new Date("2026-12-20T13:00:00Z"); // 18:00 Almaty
+const eventAt = new Date("2027-06-20T13:00:00Z"); // 18:00 Almaty
 const demo = await db.invitation.upsert({
   where: { slug: "demo-aidos-aruzhan" },
   update: {},
